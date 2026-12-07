@@ -91,6 +91,18 @@ interface Stop {
 interface Translation {
   translation?: { text: string; language?: string }[];
 }
+export interface AlertSelector {
+  agencyId?: string;
+  routeId?: string;
+  routeType?: number;
+  stopId?: string;
+  directionId?: number;
+  trip?: Trip;
+}
+export interface AlertPeriod {
+  start?: string;
+  end?: string;
+}
 interface Entity {
   id: string;
   isDeleted?: boolean;
@@ -111,11 +123,11 @@ interface Entity {
     headerText?: Translation;
     descriptionText?: Translation;
     url?: Translation;
-    activePeriod?: unknown[];
-    informedEntity?: unknown[];
+    activePeriod?: AlertPeriod[];
+    informedEntity?: AlertSelector[];
   };
 }
-interface FeedMessage {
+export interface FeedMessage {
   header: { gtfsRealtimeVersion: string; incrementality?: string; timestamp?: string };
   entity?: Entity[];
 }

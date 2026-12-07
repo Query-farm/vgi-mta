@@ -22,3 +22,13 @@ ignore = [
 #   vgi-lint lint --baseline vgi-lint-baseline --update-baseline
 # and uncomment the next line. Only new findings fail after that.
 # baseline = "vgi-lint-baseline"
+
+# Commuter tasks join several feeds; bound parallel analyst sessions.
+[simulate]
+concurrency = 3
+# Multi-table commuter tasks need discovery, exploratory queries and a final answer.
+max_steps = 24
+
+# Every published agent question must pass its reference grader.
+[options]
+agent_pass_threshold = 1.0

@@ -1,6 +1,6 @@
 # Orchard readiness
 
-This standalone TypeScript worker has a prepared Orchard inventory entry and schema-validated local catalog record in `query-farm-astro/scripts/vgi-workers/transit`. Public listing waits for an actual public repository and versioned release; no release or hosted deployment is asserted by these local records.
+This independent TypeScript worker is registered in Orchard. Release verification and registration evidence live in `query-farm-astro/scripts/vgi-workers/transit`. New versions are published through the CI-gated release workflows, then verified from their public artifacts before Orchard is updated.
 
 ## Runtime contract
 

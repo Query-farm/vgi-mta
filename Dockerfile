@@ -6,7 +6,7 @@
 #   docker run -i IMAGE stdio             -> stdio worker, for DuckDB on the same host
 FROM oven/bun:1.3-slim
 
-ARG VERSION=0.1.0
+ARG VERSION=0.2.0
 ARG SOURCE_URL="https://github.com/Query-farm/vgi-mta"
 ARG GIT_COMMIT=unknown
 LABEL org.opencontainers.image.title="vgi-mta-worker" \

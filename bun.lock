@@ -10,6 +10,7 @@
         "csv-parse": "^7.0.3",
         "fflate": "^0.8.3",
         "gtfs-realtime-bindings": "^3.0.0",
+        "protobufjs": "8.8.1",
       },
       "devDependencies": {
         "@biomejs/biome": "^2.6.6",

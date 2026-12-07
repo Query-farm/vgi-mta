@@ -145,3 +145,50 @@ SELECT count(*) FROM mta.main.vehicles('bus_vehicles');
 statement ok
 DROP SECRET bus_fixture;
 
+query TTI
+SELECT route_id, status, active_alert_count FROM mta.main.subway_status(as_of := 1796580000) WHERE route_id IN ('A', 'C', 'G') ORDER BY route_id;
+----
+A	Delays	2
+C	Part Suspended	1
+G	No active alerts	0
+
+query I
+SELECT count(*) FROM mta.main.subway_status(source := 'sample:subway-status', as_of := 1796580000);
+----
+29
+
+query TTII
+SELECT status, data_status, priority IS NULL, active_alert_count FROM mta.main.subway_status(source := 'sample:subway-status', as_of := 1796580601, route_id := 'A');
+----
+Unknown	stale	true	2
+
+query TII
+SELECT status, active_alert_count, json_array_length(alerts_json) FROM mta.main.subway_status(source := 'sample:subway-status', as_of := 1796580001, route_id := 'G');
+----
+Suspended	1	1
+
+query TTT
+SELECT status, data_status, status_source FROM mta.main.subway_status(source := '{TRANSIT_FIXTURE}/empty.pb', as_of := 1796580000, route_id := 'A');
+----
+Unknown	missing_timestamp	unavailable
+
+statement error
+SELECT * FROM mta.main.subway_status(source := NULL);
+----
+<REGEX>:.*
+
+statement error
+SELECT * FROM mta.main.subway_status(max_age_seconds := 0);
+----
+<REGEX>:.*
+
+statement error
+SELECT * FROM mta.main.subway_status(route_id := 'missing');
+----
+<REGEX>:.*
+
+statement error
+SELECT * FROM mta.main.subway_status(source := '{TRANSIT_FIXTURE}/bad');
+----
+HTTP 403
+

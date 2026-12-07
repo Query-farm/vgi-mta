@@ -18,7 +18,10 @@ export const STATIC_COLUMNS: Record<string, Column[]> = {
     int("location_type", "GTFS location type; 0 is stop/platform, 1 is station. Missing remains NULL."),
     str("parent_station", "Parent station ID for a platform."),
     str("platform_code", "Platform code when supplied."),
-    int("wheelchair_boarding", "GTFS accessibility value; NULL when not supplied."),
+    int(
+      "wheelchair_boarding",
+      "GTFS boarding accessibility: 0 unspecified/inherit parent, 1 accessible, 2 inaccessible; NULL if omitted.",
+    ),
   ],
   routes: [
     str("route_id", "Route ID within this dataset."),
@@ -46,7 +49,7 @@ export const STATIC_COLUMNS: Record<string, Column[]> = {
     str("stop_id", "Stop ID within this dataset."),
     int("stop_sequence", "Order of the stop within the trip."),
     str("stop_headsign", "Stop-specific destination label."),
-    int("pickup_type", "GTFS pickup policy."),
+    int("pickup_type", "Pickup: 0 regular, 1 prohibited, 2 phone agency, 3 arrange with driver; NULL if omitted."),
     int("drop_off_type", "GTFS drop-off policy."),
     int("timepoint", "0 is approximate, 1 is exact; NULL when omitted."),
   ],

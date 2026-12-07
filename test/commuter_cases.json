@@ -1,0 +1,160 @@
+[
+  {
+    "name": "commuter_platforms",
+    "sql": "WITH s AS (SELECT * FROM mta.main.stops('subway', source := 'sample:commuter-schedule')) SELECT p.stop_id,p.stop_name,p.platform_code,p.wheelchair_boarding FROM s p JOIN s station ON p.parent_station=station.stop_id WHERE lower(station.stop_name)='central station' AND station.location_type=1 ORDER BY p.stop_id",
+    "rows": [
+      [
+        "C0",
+        "Central Station - platform 1",
+        "1",
+        0
+      ],
+      [
+        "C1",
+        "Central Station - platform 2",
+        "2",
+        1
+      ]
+    ],
+    "types": "TTTI"
+  },
+  {
+    "name": "commuter_next_departures",
+    "sql": "WITH s AS (SELECT * FROM mta.main.stops('subway', source := 'sample:commuter-schedule')), t AS (SELECT * FROM mta.main.trips('subway', source := 'sample:commuter-schedule')), r AS (SELECT * FROM mta.main.routes('subway', source := 'sample:commuter-schedule')), st AS (SELECT * FROM mta.main.stop_times('subway', source := 'sample:commuter-schedule')), a AS (SELECT * FROM mta.main.arrivals('subway_1234567', source := 'sample:commuter-realtime')) SELECT a.trip_id,t.trip_headsign AS destination,a.departure_time AS departure_unix,(a.departure_time-1796648400)/60.0 AS wait_minutes FROM a JOIN t ON t.trip_id=a.trip_id AND t.route_id=a.route_id JOIN r ON r.route_id=t.route_id JOIN st ON st.trip_id=a.trip_id AND st.stop_id=a.stop_id AND st.stop_sequence=a.stop_sequence WHERE a.stop_id IN (SELECT p.stop_id FROM s p JOIN s station ON p.parent_station=station.stop_id WHERE lower(station.stop_name)='central station' AND station.location_type=1) AND r.route_short_name='Blue' AND t.trip_headsign='Riverside' AND (a.direction_id IS NULL OR a.direction_id=t.direction_id) AND a.start_date='20261207' AND a.departure_time>=1796648400 AND coalesce(a.trip_relationship,'SCHEDULED') NOT IN ('CANCELED','DELETED') AND coalesce(a.stop_relationship,'SCHEDULED') NOT IN ('SKIPPED','NO_DATA') AND coalesce(st.pickup_type,0)=0 AND a.feed_timestamp BETWEEN 1796648100 AND 1796648460 ORDER BY departure_unix,a.trip_id LIMIT 2",
+    "rows": [
+      [
+        "T01",
+        "Riverside",
+        1796648640,
+        4.0
+      ],
+      [
+        "T02",
+        "Riverside",
+        1796648940,
+        9.0
+      ]
+    ],
+    "types": "TTIR"
+  },
+  {
+    "name": "commuter_cancellation",
+    "sql": "SELECT u.trip_id,t.trip_short_name AS train_number,u.trip_relationship FROM mta.main.trip_updates('subway_1234567', source := 'sample:commuter-realtime') u JOIN mta.main.trips('subway', source := 'sample:commuter-schedule') t ON u.trip_id=t.trip_id JOIN mta.main.routes('subway', source := 'sample:commuter-schedule') r ON t.route_id=r.route_id WHERE t.trip_short_name='103' AND r.route_short_name='Blue' AND t.trip_headsign='Riverside' AND u.start_date='20261207' ORDER BY u.trip_id",
+    "rows": [
+      [
+        "T03",
+        "103",
+        "CANCELED"
+      ]
+    ],
+    "types": "TTT"
+  },
+  {
+    "name": "commuter_unknown_predictions",
+    "sql": "WITH s AS (SELECT * FROM mta.main.stops('subway', source := 'sample:commuter-schedule')) SELECT trip_id,departure_time IS NOT NULL AS prediction_available,departure_delay,stop_relationship FROM mta.main.arrivals('subway_1234567', source := 'sample:commuter-realtime') WHERE trip_id IN ('T05','T06') AND start_date='20261207' AND stop_id IN (SELECT p.stop_id FROM s p JOIN s station ON p.parent_station=station.stop_id WHERE lower(station.stop_name)='central station' AND station.location_type=1) ORDER BY trip_id",
+    "rows": [
+      [
+        "T05",
+        false,
+        null,
+        "NO_DATA"
+      ],
+      [
+        "T06",
+        false,
+        120,
+        null
+      ]
+    ],
+    "types": "TIIT"
+  },
+  {
+    "name": "commuter_service_date",
+    "sql": "WITH c AS (SELECT * FROM mta.main.calendar('subway', source := 'sample:commuter-schedule')), d AS (SELECT * FROM mta.main.calendar_dates('subway', source := 'sample:commuter-schedule')) SELECT service_id FROM c WHERE monday=1 AND start_date<='20261207' AND end_date>='20261207' AND NOT EXISTS (SELECT 1 FROM d WHERE d.service_id=c.service_id AND d.date='20261207' AND d.exception_type=2) UNION SELECT service_id FROM d WHERE date='20261207' AND exception_type=1 ORDER BY service_id",
+    "rows": [
+      [
+        "SPECIAL"
+      ],
+      [
+        "WK"
+      ]
+    ],
+    "types": "T"
+  },
+  {
+    "name": "commuter_overnight",
+    "sql": "WITH s AS (SELECT * FROM mta.main.stops('subway', source := 'sample:commuter-schedule')), c AS (SELECT * FROM mta.main.calendar('subway', source := 'sample:commuter-schedule')), d AS (SELECT * FROM mta.main.calendar_dates('subway', source := 'sample:commuter-schedule')), active AS (SELECT service_id FROM c WHERE sunday=1 AND start_date<='20261206' AND end_date>='20261206' AND NOT EXISTS (SELECT 1 FROM d WHERE d.service_id=c.service_id AND date='20261206' AND exception_type=2) UNION SELECT service_id FROM d WHERE date='20261206' AND exception_type=1), departures AS (SELECT t.trip_id,TIMESTAMP '2026-12-06 00:00:00' + (split_part(st.departure_time,':',1)::INTEGER*3600+split_part(st.departure_time,':',2)::INTEGER*60+split_part(st.departure_time,':',3)::INTEGER)*INTERVAL '1 second' AS depart FROM mta.main.trips('subway', source := 'sample:commuter-schedule') t JOIN mta.main.routes('subway', source := 'sample:commuter-schedule') r ON r.route_id=t.route_id JOIN mta.main.stop_times('subway', source := 'sample:commuter-schedule') st ON st.trip_id=t.trip_id JOIN active USING(service_id) WHERE r.route_short_name='Blue' AND t.trip_headsign='Riverside' AND st.stop_id IN (SELECT p.stop_id FROM s p JOIN s station ON p.parent_station=station.stop_id WHERE lower(station.stop_name)='central station' AND station.location_type=1) AND coalesce(st.pickup_type,0)=0) SELECT trip_id,'20261206' AS service_date,strftime(depart,'%Y-%m-%d %H:%M:%S') AS departure_local,date_diff('minute',TIMESTAMP '2026-12-07 00:55:00',depart) AS wait_minutes FROM departures WHERE depart>=TIMESTAMP '2026-12-07 00:55:00' AND depart<TIMESTAMP '2026-12-07 01:55:00' ORDER BY depart,trip_id",
+    "rows": [
+      [
+        "N01",
+        "20261206",
+        "2026-12-07 01:10:00",
+        15
+      ]
+    ],
+    "types": "TTTI"
+  },
+  {
+    "name": "commuter_active_alerts",
+    "sql": "WITH s AS (SELECT * FROM mta.main.stops('subway', source := 'sample:commuter-schedule')), selected_stops AS (SELECT p.stop_id FROM s p JOIN s station ON p.parent_station=station.stop_id WHERE lower(station.stop_name)='central station' AND station.location_type=1 UNION SELECT stop_id FROM s WHERE lower(stop_name)='central station' AND location_type=1), selected_routes AS (SELECT route_id,agency_id FROM mta.main.routes('subway', source := 'sample:commuter-schedule') WHERE route_short_name='Blue') SELECT a.entity_id,a.header_text,a.effect FROM mta.main.alerts('subway_alerts', source := 'sample:commuter-realtime') a WHERE (json_array_length(a.active_periods_json)=0 OR EXISTS (SELECT 1 FROM json_each(a.active_periods_json) p WHERE coalesce(json_extract_string(p.value,'$.start')::BIGINT,0)<=1796648400 AND (json_extract_string(p.value,'$.end') IS NULL OR json_extract_string(p.value,'$.end')::BIGINT>1796648400))) AND EXISTS (SELECT 1 FROM json_each(a.informed_entities_json) e WHERE (json_extract_string(e.value,'$.agencyId') IS NULL OR json_extract_string(e.value,'$.agencyId') IN (SELECT agency_id FROM selected_routes)) AND (json_extract_string(e.value,'$.routeId') IS NULL OR json_extract_string(e.value,'$.routeId') IN (SELECT route_id FROM selected_routes)) AND (json_extract_string(e.value,'$.stopId') IS NULL OR json_extract_string(e.value,'$.stopId') IN (SELECT stop_id FROM selected_stops))) ORDER BY a.entity_id",
+    "rows": [
+      [
+        "blue_delay",
+        "Blue line delays",
+        "SIGNIFICANT_DELAYS"
+      ],
+      [
+        "station_notice",
+        "Central Station boarding change",
+        "MODIFIED_SERVICE"
+      ],
+      [
+        "system_notice",
+        "Allow extra time network-wide",
+        "SIGNIFICANT_DELAYS"
+      ]
+    ],
+    "types": "TTT"
+  },
+  {
+    "name": "commuter_stale_predictions",
+    "sql": "WITH s AS (SELECT * FROM mta.main.stops('subway', source := 'sample:commuter-schedule')) SELECT trip_id,1796648400-feed_timestamp AS feed_age_seconds,CASE WHEN 1796648400-feed_timestamp>300 THEN 'stale' ELSE 'fresh' END AS prediction_status,CASE WHEN 1796648400-feed_timestamp>300 THEN NULL ELSE departure_time END AS departure_unix FROM mta.main.arrivals('subway_1234567', source := 'sample:commuter-stale') WHERE trip_id='T01' AND start_date='20261207' AND stop_id IN (SELECT p.stop_id FROM s p JOIN s station ON p.parent_station=station.stop_id WHERE lower(station.stop_name)='central station' AND station.location_type=1) ORDER BY trip_id",
+    "rows": [
+      [
+        "T01",
+        1800,
+        "stale",
+        null
+      ]
+    ],
+    "types": "TITI"
+  },
+  {
+    "name": "commuter_missing_live_data",
+    "sql": "WITH s AS (SELECT * FROM mta.main.stops('subway', source := 'sample:commuter-schedule')) SELECT count(*) AS prediction_count,CASE WHEN count(*)=0 THEN 'unavailable' ELSE 'available' END AS availability FROM mta.main.arrivals('subway_1234567', source := 'sample:commuter-empty') WHERE stop_id IN (SELECT p.stop_id FROM s p JOIN s station ON p.parent_station=station.stop_id WHERE lower(station.stop_name)='central station' AND station.location_type=1)",
+    "rows": [
+      [
+        0,
+        "unavailable"
+      ]
+    ],
+    "types": "IT"
+  },
+  {
+    "name": "commuter_train_stops",
+    "sql": "SELECT st.stop_sequence,s.stop_name,st.departure_time AS scheduled_departure FROM mta.main.trips('subway', source := 'sample:commuter-schedule') t JOIN mta.main.routes('subway', source := 'sample:commuter-schedule') r ON t.route_id=r.route_id JOIN mta.main.stop_times('subway', source := 'sample:commuter-schedule') st ON st.trip_id=t.trip_id JOIN mta.main.stops('subway', source := 'sample:commuter-schedule') s ON s.stop_id=st.stop_id WHERE t.trip_short_name='101' AND t.trip_headsign='Riverside' AND r.route_short_name='Blue' ORDER BY st.stop_sequence",
+    "rows": [
+      [
+        1,
+        "Central Station - platform 2",
+        "08:03:00"
+      ],
+      [
+        2,
+        "Riverside",
+        "08:18:00"
+      ]
+    ],
+    "types": "ITT"
+  }
+]

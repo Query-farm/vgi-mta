@@ -1,5 +1,5 @@
 {
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "A TypeScript VGI worker for New York MTA schedules and realtime feeds.",
@@ -14,7 +14,8 @@
     "@query-farm/vgi-rpc": "^0.30.0",
     "csv-parse": "^7.0.3",
     "fflate": "^0.8.3",
-    "gtfs-realtime-bindings": "^3.0.0"
+    "gtfs-realtime-bindings": "^3.0.0",
+    "protobufjs": "8.8.1"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.6",

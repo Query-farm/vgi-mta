@@ -2,13 +2,15 @@ import { batchFromColumns, defineTableFunction, utf8 } from "@query-farm/vgi";
 import { type Column, columnsFromRows, ID_COLUMNS, outputSchema, type Row, SQL_TYPES, str } from "./data.ts";
 import { type Agency, FEEDS, getFeed, type Product } from "./feeds.ts";
 import { loadFeed, validateSource } from "./http.ts";
-import { docs, SEMANTICS } from "./meta.ts";
+import { docs } from "./meta.ts";
 import { REALTIME_COLUMNS, realtimeBatches } from "./realtime.ts";
 import { snapshotStore } from "./snapshots.ts";
 import { STATIC_COLUMNS, staticBatches } from "./static.ts";
 
 const resultDocs = (columns: Column[]) =>
   JSON.stringify(columns.map((c) => ({ name: c.name, type: SQL_TYPES[c.kind], description: c.description })));
+const columnDocs = (columns: Column[]) =>
+  columns.map((c) => `\`${c.name}\` (\`${SQL_TYPES[c.kind]}\`): ${c.description}`).join(" ");
 export const FEED_COLUMNS = [
   str("feed_id", "Feed ID accepted by data functions."),
   str("dataset_id", "Schedule dataset associated with the feed."),
@@ -50,7 +52,12 @@ export function feedFunction(provider: Agency) {
       ...docs(
         "Official transit feeds",
         "discovery",
-        `Discover feed IDs before querying schedules or realtime data. This local table requires no network or credentials. Feed capabilities determine which functions accept each ID. ${SEMANTICS}`,
+        `Read ${provider}.main.feeds without parentheses. This local directory requires no network or credentials. ` +
+          "Use feed_id (for example subway or subway_1234567) as the required argument to a compatible table function. " +
+          "kind is static or realtime. products is a comma-separated capability list; use products LIKE '%trip_updates%' to find prediction feeds. " +
+          "auth=none means public; auth=mta_bus requires a mta_bus secret with api_key or MTA_BUS_API_KEY. Static bus schedules require no key. " +
+          "dataset_id groups feeds whose IDs can be joined. url is the official endpoint and excludes operator overrides and credentials. " +
+          columnDocs(columns),
         ["transit", "feeds", "gtfs", "discovery", provider],
       ),
       "vgi.result_columns_schema": resultDocs(columns),
@@ -104,6 +111,30 @@ const PROJECTIONS: Record<string, string> = {
   vehicles: "vehicle_id, route_id, latitude, longitude",
   alerts: "entity_id, header_text, effect",
 };
+const TABLE_GUIDANCE: Record<string, string> = {
+  agency:
+    "Agency timezone defines schedule service days. Join agency_id to routes where supplied; agency (the worker name) is a different field.",
+  stops:
+    "Stops include stations and platforms. parent_station links a platform to a station; join stop_id to stop_times within the same dataset.",
+  routes:
+    "Join route_id to trips within agency and dataset_id. route_type uses GTFS codes (1=subway, 2=rail, 3=bus). Express variants such as 6X have distinct IDs.",
+  trips:
+    "trip_short_name is the passenger train number; trip_headsign is the destination. Join route_id to routes, trip_id to stop_times, and service_id to calendar/calendar_dates, always within agency and dataset_id. direction_id is 0 or 1, not a universal compass direction.",
+  stop_times:
+    "Scheduled arrival_time and departure_time are service-day HH:MM:SS strings that may exceed 24:00:00. Order a trip by stop_sequence. For overnight times, add the parsed hours, minutes and seconds as intervals to the service date; include calendar exceptions for that service day. Filter trip_id or stop_id before scanning large feeds to reduce snapshot storage; SQL LIMIT does not reduce the download. Join trip_id to trips or stop_id to stops within agency and dataset_id.",
+  calendar:
+    "Each service_id has weekday flags (1=operates, 0=does not), with inclusive start_date/end_date in YYYYMMDD. Join service_id to trips and apply calendar_dates exceptions. An absent optional calendar.txt returns zero rows, including in sample:schedule, whose service is defined only by calendar_dates. Zero weekly calendars does not mean no service.",
+  calendar_dates:
+    "date is YYYYMMDD; exception_type 1 adds service, 2 removes it. Join service_id to trips within agency and dataset_id. These exceptions supplement calendar and may define all service when calendar.txt is absent.",
+  trip_updates:
+    "One row per trip update, including cancellations with no stop predictions. Match trip_id to the same schedule dataset and service date. delay is nullable signed seconds; zero is distinct from unknown.",
+  arrivals:
+    "One row per predicted stop update. arrival_time/departure_time are nullable `BIGINT` Unix seconds; convert with to_timestamp(). Delay-only updates do not imply timestamps. Keep skipped and NO_DATA stops visible; arrival_delay zero is a reported on-time prediction, not a default. Resolve station platforms via stops.parent_station, filter start_date for the service day, compare feed_timestamp with the evaluation time, and use stop_times.pickup_type for boarding eligibility.",
+  vehicles:
+    "One row per vehicle report. Coordinates, timestamp and occupancy can be absent. A missing position remains NULL. Match trip_id or route_id only within the corresponding dataset.",
+  alerts:
+    "One row per alert, including future notices. header_text and description_text prefer English; JSON columns preserve every translation, active period and informed selector. Use subway_status() for active per-line summaries and freshness checks; alerts() itself does not filter by time or interpret Mercury extensions. In active_periods_json, start is inclusive and end exclusive; missing bounds are open and an empty array means active while published. In informed_entities_json, fields within a selector are ANDed and selectors are ORed. Match agencyId, routeId and stopId to the requested agency, route and station/platform scope. Inspect arrays with json_each and read keys with json_extract_string(value, '$.routeId'); cast start/end strings to `BIGINT`. JSON extraction functions avoid ambiguous arrow expressions. DuckDB list lambdas use `lambda x: ...` syntax.",
+};
 
 export function dataFunction(provider: Agency, table: string, realtime: boolean) {
   const fields = (realtime ? REALTIME_COLUMNS : STATIC_COLUMNS)[table];
@@ -133,6 +164,23 @@ export function dataFunction(provider: Agency, table: string, realtime: boolean)
     alerts: 1,
   };
   const sampleSql = `SELECT count(*) AS rows FROM ${provider}.main.${name}('${validFeeds[0]}', source := '${sample}')`;
+  const functionDocs =
+    `${description}. This is a table function; discover it with describe_function. ` +
+    `Call ${provider}.main.${name}(feed, source := ''${filters.map((f) => `, ${f} := ''`).join("")}). ` +
+    `Choose feed from main.feeds with product ${product}; '${validFeeds[0]}' is one valid ID. ` +
+    `An empty source fetches the official endpoint; source := '${sample}' explicitly selects the basic synthetic fixture. ` +
+    "Commuter scenarios use source := 'sample:commuter-schedule' for schedules and source := 'sample:commuter-realtime' for realtime, with sample:commuter-stale or sample:commuter-empty when requested. These are different fixtures from sample:schedule/sample:realtime; keep the question's exact source. No sample needs credentials. " +
+    (realtime
+      ? "Only Bus Time realtime feeds need a mta_bus secret (api_key) or MTA_BUS_API_KEY; subway and LIRR feeds are public. "
+      : "Static MTA schedule feeds are public and require no credentials. ") +
+    "Hosted queries accept official feeds or samples; trusted local source overrides can read files or HTTP(S) without forwarding credentials. NULL arguments are rejected. " +
+    `${TABLE_GUIDANCE[table]} ` +
+    "Missing values stay NULL. agency and dataset_id scope joins; feed_id identifies the chosen source. Each call reads an independent snapshot. " +
+    (realtime
+      ? "feed_timestamp shows feed age; raw readers retain stale data and support standard fields in FULL_DATASET feeds only. "
+      : "IDs remain text, including leading zeros. ") +
+    "Output columns: " +
+    columnDocs(columns);
   return defineTableFunction<Args, Cursor>({
     name,
     description,
@@ -141,7 +189,7 @@ export function dataFunction(provider: Agency, table: string, realtime: boolean)
     argDocs: {
       feed: "Required feed ID from the feeds table; must support this function's product.",
       source:
-        "Empty uses the official endpoint. Explicit sample:schedule/sample:realtime uses synthetic data. Trusted local mode also accepts files and HTTP(S); overrides receive no credentials.",
+        "Empty uses the official endpoint. Use the exact requested sample: sample:schedule/sample:realtime are basic fixtures; sample:commuter-schedule, sample:commuter-realtime, sample:commuter-stale and sample:commuter-empty are separate commuter fixtures. Trusted local mode also accepts files and HTTP(S); overrides receive no credentials.",
       ...Object.fromEntries(filters.map((f) => [f, `Exact ${f} filter before Arrow output; empty selects all rows.`])),
     },
     argConstraints: validFeeds.length > 1 ? { feed: { choices: validFeeds } } : {},
@@ -200,12 +248,13 @@ export function dataFunction(provider: Agency, table: string, realtime: boolean)
       }
     },
     tags: {
-      ...docs(
-        `${name.replaceAll("_", " ")} feed reader`,
+      ...docs(`${name.replaceAll("_", " ")} feed reader`, realtime ? "realtime" : "schedule", functionDocs, [
+        provider,
+        "transit",
+        "gtfs",
+        table,
         realtime ? "realtime" : "schedule",
-        `${description}. Call ${provider}.main.${name}(feed, source := '')${filters.length ? ` with optional exact filters ${filters.join(", ")}` : ""}. ${SEMANTICS} MTA Bus Time needs a mta_bus secret or MTA_BUS_API_KEY. NJ Transit needs a njtransit secret or NJTRANSIT_RAIL_TOKEN / NJTRANSIT_BUS_TOKEN. Tokens must be obtained and refreshed through the provider's developer portal. Use SQL to filter or join these typed rows; there is no route planner or schedule-to-realtime reconciliation.`,
-        [provider, "transit", "gtfs", table, realtime ? "realtime" : "schedule"],
-      ),
+      ]),
       "vgi.result_columns_schema": resultDocs(columns),
       "vgi.executable_examples": JSON.stringify([
         {

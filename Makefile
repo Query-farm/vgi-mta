@@ -47,7 +47,7 @@ lint-explain: build ## Metadata quality report (vgi-lint, settings in vgi-lint.t
 	bun run test/lint.ts $(LINT_ARGS)
 
 lint-ai: ## Opt-in L3 check: an agent runs vgi-agent-tests.yaml and docs are reviewed (needs the claude CLI)
-	@$(MAKE) --no-print-directory lint-explain LINT_ARGS="--ai $(LINT_ARGS)"
+	@$(MAKE) --no-print-directory lint-explain LINT_ARGS="--ai --no-ai-cache $(LINT_ARGS)"
 
 check: lint test-unit test-sql-all lint-explain ## Everything CI runs. Done = this passes.
 

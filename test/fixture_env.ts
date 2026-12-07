@@ -10,13 +10,15 @@ const env: Record<string, string> = {
 };
 for (const feed of FEEDS) {
   const path =
-    feed.auth === "mta_bus"
-      ? `/mta-bus/${feed.id}`
-      : feed.auth.startsWith("njt_")
-        ? `/nj/${feed.auth.slice(4)}/${feed.kind === "static" ? "getGTFS" : "getTripUpdates"}`
-        : feed.kind === "static"
-          ? "/data.zip"
-          : "/data.pb";
+    feed.id === "subway_alerts"
+      ? "/subway-status.pb"
+      : feed.auth === "mta_bus"
+        ? `/mta-bus/${feed.id}`
+        : feed.auth.startsWith("njt_")
+          ? `/nj/${feed.auth.slice(4)}/${feed.kind === "static" ? "getGTFS" : "getTripUpdates"}`
+          : feed.kind === "static"
+            ? "/data.zip"
+            : "/data.pb";
   env[`${AGENCY}_${feed.id}_URL`.toUpperCase()] = mock.url + path;
 }
 console.log(JSON.stringify(env));

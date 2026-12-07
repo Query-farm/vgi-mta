@@ -1,5 +1,6 @@
 import { strToU8, zipSync } from "fflate";
 import bindings from "gtfs-realtime-bindings";
+import { STATUS_ALERTS, statusFixture } from "./subway_fixture.ts";
 
 export function scheduleFixture(count = 5005): Uint8Array {
   return zipSync(
@@ -108,6 +109,7 @@ export function fixtureServer() {
       if (path.endsWith(".zip")) return new Response(schedule);
       if (path === "/empty.pb") return new Response(encodeRealtime({ header: { gtfsRealtimeVersion: "2.0" } }));
       if (path === "/large.pb") return new Response(realtimeFixture(5005));
+      if (path === "/subway-status.pb") return new Response(statusFixture(STATUS_ALERTS));
       if (path.endsWith(".pb") || path.startsWith("/mta-bus/")) return new Response(rt);
       return new Response("not found", { status: 404 });
     },

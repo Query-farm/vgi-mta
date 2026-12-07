@@ -2,6 +2,7 @@ import { constants } from "node:fs";
 import { open } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { field, hostedModeEnabled, type SecretTypeDescriptor, schema, secretsOfType, utf8 } from "@query-farm/vgi";
+import { isCommuterSample } from "./commuter_samples.ts";
 import { type Agency, endpoint, type Feed } from "./feeds.ts";
 import { sampleBytes } from "./samples.ts";
 
@@ -183,7 +184,7 @@ export async function loadFeed(provider: Agency, feed: Feed, source: string, sec
 
 /** Hosted callers choose official feed IDs; only operator environment overrides may replace endpoints. */
 export function validateSource(source: string) {
-  if (!source || source === "sample:schedule" || source === "sample:realtime") return;
+  if (!source || source === "sample:schedule" || source === "sample:realtime" || isCommuterSample(source)) return;
   if (hostedModeEnabled() || process.env.TRANSIT_RESTRICT_SOURCES === "1")
     throw new Error("Hosted workers only accept official feed IDs or bundled sample sources");
   if (

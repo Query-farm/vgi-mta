@@ -107,6 +107,9 @@ with tempfile.TemporaryDirectory(prefix=repo+'-hosted-') as temporary:
   realtime="'sample:realtime'" if cat=='gtfs' else f"'{config['realtime']}', source := 'sample:realtime'"
   assert con.execute(f'SELECT count(*) FROM {cat}.main.stops({schedule})').fetchone()==(2,)
   assert con.execute(f'SELECT count(*) FROM {cat}.main.arrivals({realtime})').fetchone()==(3,)
+  for case in json.loads((root/'test/commuter_cases.json').read_text()):
+   assert [list(row) for row in con.execute(case['sql']).fetchall()]==case['rows'], case['name']
+  assert con.execute("SELECT route_id,status,active_alert_count FROM mta.main.subway_status(source := 'sample:subway-status', as_of := 1796580000, route_id := 'A')").fetchone()==('A','Delays',2)
   if not docker:
    source="'@schedule'" if cat=='gtfs' else f"'{config['schedule']}'"
    for _ in range(3):
@@ -118,6 +121,9 @@ with tempfile.TemporaryDirectory(prefix=repo+'-hosted-') as temporary:
    try:con.execute(f'SELECT count(*) FROM {cat}.main.stops({args})').fetchall()
    except duckdb.Error as error:assert 'operator-approved' in str(error) or 'official feed IDs' in str(error)
    else:raise AssertionError('hosted worker accepted arbitrary source')
+   try:con.execute(f"SELECT count(*) FROM mta.main.subway_status(source := '{source}')").fetchall()
+   except duckdb.Error as error:assert 'official feed IDs' in str(error)
+   else:raise AssertionError('hosted subway status accepted arbitrary source')
   if not docker:
    from concurrent.futures import ThreadPoolExecutor
    def concurrent_scan(_):
@@ -130,7 +136,7 @@ with tempfile.TemporaryDirectory(prefix=repo+'-hosted-') as temporary:
    source="'@schedule'" if cat=='gtfs' else f"'{config['schedule']}'"
    with ThreadPoolExecutor(max_workers=4) as pool:assert list(pool.map(concurrent_scan,range(4)))==[5005]*4
   con.close()
-  report={'status':'passed','mode':'docker-hosted' if docker else 'two-worker-hosted','engine':'duckdb','engine_version':'2.0.1','authentication':'ephemeral ES256 fixture issuer','peers':len(peers),'checks':['health','missing-pass','wrong-audience','expired-pass','valid-pass','schedule-sql','realtime-sql','source-restrictions']+([] if docker else ['cross-worker-batches','early-limit','four-parallel-scans'])}
+  report={'status':'passed','mode':'docker-hosted' if docker else 'two-worker-hosted','engine':'duckdb','engine_version':'2.0.1','authentication':'ephemeral ES256 fixture issuer','peers':len(peers),'checks':['health','missing-pass','wrong-audience','expired-pass','valid-pass','schedule-sql','realtime-sql','commuter-sql','source-restrictions','subway-status-sql','subway-status-source-restrictions']+([] if docker else ['cross-worker-batches','early-limit','four-parallel-scans'])}
   out=root/'validation';out.mkdir(exist_ok=True);(out/('docker.json' if docker else 'hosted.json')).write_text(json.dumps(report,indent=2)+'\n');print(json.dumps(report))
  finally:
   if proxy:proxy.shutdown()
