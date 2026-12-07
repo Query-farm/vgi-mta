@@ -30,7 +30,7 @@ src/
   fetch_items.ts   # REST API table function (pagination, retries, secrets)
   cli.ts           # flag parsing: stdio / --unix / --http (PORT:<n>, /health)
   log.ts           # stderr logger
-bin/               # vgi-starter-worker (what DuckDB launches) and run-recipe
+bin/               # vgi-mta-worker (what DuckDB launches) and run-recipe
 tests/             # bun unit tests (worker subprocess + mock API)
 test/sql/          # sqllogictest files run through DuckDB
 test/mock_api/     # offline mock of the REST API used by tests
@@ -58,11 +58,11 @@ Then, for every new function:
    keywords, `doc_llm` (for agents: what it does, arguments, when to use it) and `doc_md`
    (for humans). Describe each argument, and for table functions describe the result
    columns. Add 1–2 `examples` with fully qualified, analytical SQL
-   (`starter.main.fn(...)`): project, filter or aggregate rather than `SELECT *`.
+   (`nyc_transit.main.fn(...)`): project, filter or aggregate rather than `SELECT *`.
 2. **Executable examples:** if the function is deterministic and needs no network,
    add an `executable_examples` entry with `ORDER BY` and an `expected_result`.
-3. **SQL test:** add cases to `test/sql/starter.test`, or a new `test/sql/<name>.test`
-   with the same header (`require vgi`, `require-env STARTER_WORKER`, then `ATTACH`).
+3. **SQL test:** add cases to `test/sql/nyc_transit.test`, or a new `test/sql/<name>.test`
+   with the same header (`require vgi`, `require-env NYC_TRANSIT_WORKER`, then `ATTACH`).
    Avoid expected-error text that depends on SDK wording; use `<REGEX>:.*` for errors you
    don't control.
 4. **Unit test** for any non-trivial logic.
@@ -135,7 +135,7 @@ and `examples/writable-tx-worker.ts` in vgi-typescript are complete workers.
 - **State must be serializable.** Table-function state (`initialState`/`process`) must be a plain object of numbers, bigints, strings, booleans, arrays or nested plain objects (no `Date`, `Map` or class instances): the SDK infers an Arrow schema for it and serializes it. Over HTTP each batch can be served by a different process, so the cursor travels with the request. Keep it small, and never put secrets in it.
 - **Examples must be deterministic.** Add `ORDER BY`, and no `now()`, random values or
   network. Examples that hit a live API go in `examples`, not `executable_examples`.
-- **Credentials.** Read them from a DuckDB secret first (`CREATE SECRET (TYPE starter_api, …)`),
+- **Credentials.** Read them from a DuckDB secret first (`CREATE SECRET (TYPE nyc_transit_api, …)`),
   then from an environment variable. Never put them in logs, examples or the repo, and
   keep them out of table-function state unless the state rule above says
   the SDK encrypts it. Workers that need real credentials set `execute: false` on the metadata check.
@@ -176,6 +176,26 @@ and `examples/writable-tx-worker.ts` in vgi-typescript are complete workers.
 
 - "Add a scalar `slugify(text VARCHAR) -> VARCHAR` with full metadata and tests."
 - "Replace `fetch_items` with a table function for <API>. Map its JSON to typed columns,
-  read the token from a `starter_api` secret, and add mock-server tests."
+  read the token from a `nyc_transit_api` secret, and add mock-server tests."
 - "Add a catalog table `countries` (code, name) with a primary key, following
   `examples/catalog_tables`."
+
+## Transit project specifics
+
+The original starter examples now live under `examples/starter/`; their tests remain intact.
+This independent project serves only `mta`. Its function implementations use `src/functions.ts`, `src/static.ts`, `src/realtime.ts`, and `src/http.ts`; add feeds in
+`src/feeds.ts`. Discovery is a regular table, `main.feeds` (no parentheses).
+
+Run `make check` for this catalog over all three transports. The SQL fixture service is
+`test/transit_server.ts`, backed by `tests/fixtures.ts`. New tests must stay independent of
+live feeds and real credentials. `make test-stock` checks the portable `vgi-worker.json`
+manifest with stock DuckDB; `make test-live` is opt-in network verification.
+
+Keep API keys and tokens out of data, logs, cursors, and fixtures. The `source` named
+argument never receives credentials; endpoint environment overrides retain provider auth.
+Inspect raw bind arguments before SDK defaults are applied: this SDK's `Arguments.get`
+replaces explicit NULL with defaults. Unknown predictions must stay NULL, and GTFS times
+must remain strings supporting hours above 23. Keep `test/agent/mta.yaml` and `vgi-agent-tests.yaml` current with catalog metadata.
+The source is self-contained: do not add dependencies on sibling transit workers.
+
+Orchard readiness checks and shared snapshot lifecycle are documented in ORCHARD.md. Run `make test-hosted test-artifact export-catalog` after lifecycle or packaging changes.

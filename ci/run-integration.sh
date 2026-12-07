@@ -16,7 +16,7 @@
 #   PYTHON            command for the mock API, may contain spaces (default: python3)
 #   MIN_EXECUTED      fail if fewer test cases ran (default: 1)
 #   EXPECTED_SKIP_REASONS  newline-separated skip reasons that are allowed,
-#                     e.g. "require-env STARTER_LIVE". Any other skip fails.
+#                     e.g. "require-env NYC_TRANSIT_LIVE". Any other skip fails.
 #   RECIPES_WORKER    command that runs a recipe by name (`$RECIPES_WORKER <recipe>`);
 #                     when set, examples/test/*.test run too (stdio/launch only)
 #   WARMUP_TIMEOUT    seconds allowed for the extension install (default: 300)
@@ -74,27 +74,45 @@ start_server() {
 
 # The mock APIs fetch_items is tested against. The plain one rate-limits every
 # page once (429 + Retry-After) so the retry path is always exercised.
-unset STARTER_API_TOKEN
+unset NYC_TRANSIT_API_TOKEN
 MOCK_API_FLAKY=1 start_server "$STAGE/mock.log" $PYTHON "$REPO/test/mock_api/server.py"
-export STARTER_MOCK_API="http://127.0.0.1:$PORT"
+export NYC_TRANSIT_MOCK_API="http://127.0.0.1:$PORT"
 MOCK_API_TOKEN=test-token start_server "$STAGE/mock-auth.log" $PYTHON "$REPO/test/mock_api/server.py"
-export STARTER_MOCK_API_AUTH="http://127.0.0.1:$PORT"
+export NYC_TRANSIT_MOCK_API_AUTH="http://127.0.0.1:$PORT"
 
+# Transit fixtures are encoded using the actual GTFS protobuf bindings.
+start_server "$STAGE/transit.log" bun run "$REPO/test/transit_server.ts"
+export TRANSIT_FIXTURE="http://127.0.0.1:$PORT"
+unset MTA_BUS_API_KEY NJTRANSIT_RAIL_TOKEN NJTRANSIT_BUS_TOKEN
+export MTA_SUBWAY_URL="$TRANSIT_FIXTURE/retry-default.zip"
+export MTA_SUBWAY_1234567_URL="$TRANSIT_FIXTURE/data.pb"
+export MTA_BUS_VEHICLES_URL="$TRANSIT_FIXTURE/mta-bus/vehicles"
+export METRO_NORTH_METRO_NORTH_URL="$TRANSIT_FIXTURE/data.zip"
+export METRO_NORTH_METRO_NORTH_REALTIME_URL="$TRANSIT_FIXTURE/data.pb"
+export NJTRANSIT_RAIL_URL="$TRANSIT_FIXTURE/nj/rail/getGTFS"
+export NJTRANSIT_RAIL_TRIP_UPDATES_URL="$TRANSIT_FIXTURE/nj/rail/getTripUpdates"
+export NJTRANSIT_BUS_URL="$TRANSIT_FIXTURE/nj/bus/getGTFS"
+export NJTRANSIT_BUS_VEHICLES_URL="$TRANSIT_FIXTURE/nj/bus/getVehiclePositions"
+
+export TRANSIT_RESTRICT_SOURCES=0
+export TRANSIT_SNAPSHOT_DB="$STAGE/snapshots.sqlite"
 HTTP=0
 WORKER_PID=""
 case "$TRANSPORT" in
-  stdio)  export STARTER_WORKER="$WORKER" ;;
-  launch) export STARTER_WORKER="launch:$WORKER" ;;
+  stdio)  export NYC_TRANSIT_WORKER="$WORKER" ;;
+  launch) export NYC_TRANSIT_WORKER="launch:$WORKER" ;;
   http)
     HTTP=1
     start_server "$STAGE/worker.log" "$WORKER" --http --port 0
     # Remember the worker's own pid: workers add or drop mock servers above,
     # so its position in PIDS is not fixed.
     WORKER_PID="${PIDS[${#PIDS[@]}-1]}"
-    export STARTER_WORKER="http://127.0.0.1:$PORT"
+    export NYC_TRANSIT_WORKER="http://127.0.0.1:$PORT"
     ;;
   *) echo "::error::unknown TRANSPORT=$TRANSPORT (expected stdio|launch|http)"; exit 1 ;;
 esac
+
+export MTA_WORKER="$NYC_TRANSIT_WORKER"
 
 # Stage the tests, rewriting `require vgi` into a signed INSTALL + LOAD (the
 # standalone runner links no extensions) and loading httpfs for HTTP workers.
@@ -140,10 +158,10 @@ fi
 rm -f "$STAGE/test/_warm.test"
 
 cat > "$STAGE/no_error_skip.json" <<'EOF'
-{"skip_error_messages": ["__vgi_starter_never_matches__"]}
+{"skip_error_messages": ["__vgi_nyc_transit_never_matches__"]}
 EOF
 
-echo "Running test/sql over $TRANSPORT (worker: $STARTER_WORKER)"
+echo "Running test/sql over $TRANSPORT (worker: $NYC_TRANSIT_WORKER)"
 LOG="$STAGE/unittest.log"
 rc=0
 ( cd "$STAGE" && "$HAYBARN_UNITTEST" --keep-home --test-dir "$STAGE" \

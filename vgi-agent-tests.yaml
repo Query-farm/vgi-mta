@@ -1,16 +1,25 @@
-# Private graders for the public vgi.agent_test_tasks in the worker's catalog metadata.
-# `vgi-lint lint --ai` runs an agent on each prompt and grades it with check_sql.
-# See https://github.com/Query-farm/vgi-lint-check (VGI920).
 tasks:
-  - name: formal_greeting
-    reference_sql: SELECT starter.main.greet('Grace', 'formal') AS greeting
-  - name: sum_of_squares
-    reference_sql: SELECT sum(squared) AS total FROM starter.main.sequence_table(10)
-  - name: stepped_sequence
-    reference_sql: SELECT n FROM starter.main.sequence_table(4, step := 5) ORDER BY n
-  # Reads the public demo API (https://vgi-starter-api.query-farm.services/v1).
-  - name: items_per_category
-    check_sql: >-
-      SELECT count(*) = 3 AND sum(items) = 25
-      FROM (SELECT category, count(*) AS items
-            FROM starter.main.fetch_items('https://vgi-starter-api.query-farm.services/v1') GROUP BY category)
+  - name: feeds
+    reference_sql: "SELECT feed_id, kind FROM mta.main.feeds ORDER BY feed_id"
+  - name: agencies
+    reference_sql: "SELECT agency_id, agency_name, agency_timezone FROM mta.main.agencies('subway') ORDER BY 1 LIMIT 20"
+  - name: stops
+    reference_sql: "SELECT stop_id, stop_name, stop_lat, stop_lon FROM mta.main.stops('subway') ORDER BY 1 LIMIT 20"
+  - name: routes
+    reference_sql: "SELECT route_id, route_short_name, route_long_name FROM mta.main.routes('subway') ORDER BY 1 LIMIT 20"
+  - name: trips
+    reference_sql: "SELECT trip_id, route_id, service_id, trip_headsign FROM mta.main.trips('subway') ORDER BY 1 LIMIT 20"
+  - name: stop_times
+    reference_sql: "SELECT trip_id, stop_id, stop_sequence, arrival_time FROM mta.main.stop_times('subway') ORDER BY 1 LIMIT 20"
+  - name: calendar
+    reference_sql: "SELECT count(*) AS service_calendars FROM mta.main.calendar('subway')"
+  - name: calendar_dates
+    reference_sql: "SELECT service_id, date, exception_type FROM mta.main.calendar_dates('subway') ORDER BY 1 LIMIT 20"
+  - name: trip_updates
+    reference_sql: "SELECT trip_id, route_id, trip_relationship, delay FROM mta.main.trip_updates('subway_1234567') ORDER BY 1 LIMIT 20"
+  - name: arrivals
+    reference_sql: "SELECT trip_id, stop_id, arrival_time, arrival_delay FROM mta.main.arrivals('subway_1234567') ORDER BY 1 LIMIT 20"
+  - name: vehicles
+    reference_sql: "SELECT vehicle_id, route_id, latitude, longitude FROM mta.main.vehicles('subway_1234567') ORDER BY 1 LIMIT 20"
+  - name: alerts
+    reference_sql: "SELECT entity_id, header_text, effect FROM mta.main.alerts('subway_alerts') ORDER BY 1 LIMIT 20"

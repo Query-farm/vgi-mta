@@ -6,3 +6,14 @@ duckdb_unittest_tempdir/
 .vgi-review-cache.json
 .vgi-sim-cache.json
 .DS_Store
+
+test/fixtures/
+verification.json
+vgi-lint-trace.log
+.env
+.env.*
+!.env.example
+
+/validation/
+
+__pycache__/

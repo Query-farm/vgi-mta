@@ -1,0 +1,6 @@
+{
+  "repo": "vgi-mta",
+  "catalog": "mta",
+  "schedule": "subway",
+  "realtime": "subway_1234567"
+}

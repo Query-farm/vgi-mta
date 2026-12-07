@@ -14,9 +14,11 @@ import * as cacheExpensiveCall from "./cache_expensive_call.ts";
 import * as catalogTables from "./catalog_tables.ts";
 import * as copyToSink from "./copy_to_sink.ts";
 import * as pushdownSqlite from "./pushdown_sqlite.ts";
+import { CATALOG as starterCatalog } from "./starter/catalog.ts";
 import * as transformRows from "./transform_rows.ts";
 
 export const RECIPES: Record<string, CatalogDescriptor> = {
+  starter: starterCatalog,
   transform_rows: transformRows.catalog,
   aggregate: aggregate.catalog,
   pushdown_sqlite: pushdownSqlite.catalog,

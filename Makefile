@@ -5,25 +5,17 @@ HAYBARN_VERSION ?= 2.0.1rc3
 # vgi-lint is deliberately not pinned: the gate tracks the current quality bar.
 VGI_LINT        := uvx --prerelease=allow --from 'vgi-lint-check>=2,<3' vgi-lint lint
 LINT_ARGS       ?=
-WORKER          := $(CURDIR)/bin/vgi-starter-worker
+WORKER          := $(CURDIR)/bin/vgi-mta-worker
 TOOLS           := $(CURDIR)/.tools
 HAYBARN_UNITTEST := $(TOOLS)/bin/haybarn-unittest
 TRANSPORT       ?= stdio
 
 .DEFAULT_GOAL := help
 .PHONY: help build test test-unit test-sql test-sql-all lint lint-explain lint-ai fmt check run run-http debug tools template-diff clean
-# template-only:start
-.PHONY: init
-# template-only:end
 
 help: ## List the targets
 	@awk 'BEGIN{FS=":.*## "} /^[a-zA-Z_-]+:.*## /{printf "  %-14s %s\n",$$1,$$2}' $(MAKEFILE_LIST)
 
-# template-only:start
-init: ## Rename this template: make init NAME=weather
-	@test -n "$(NAME)" || { echo "usage: make init NAME=<snake_case_name>"; exit 2; }
-	uv run --no-project python scripts/vgi_template.py init $(NAME)
-# template-only:end
 
 build: ## Install the worker's dependencies into node_modules
 	bun install --frozen-lockfile
@@ -52,7 +44,7 @@ test-sql-all: ## SQL tests over every transport
 test: test-unit test-sql ## Unit + SQL tests
 
 lint-explain: build ## Metadata quality report (vgi-lint, settings in vgi-lint.toml). LINT_ARGS="--format agent" for agents
-	$(VGI_LINT) "$(WORKER)" $(LINT_ARGS)
+	bun run test/lint.ts $(LINT_ARGS)
 
 lint-ai: ## Opt-in L3 check: an agent runs vgi-agent-tests.yaml and docs are reviewed (needs the claude CLI)
 	@$(MAKE) --no-print-directory lint-explain LINT_ARGS="--ai $(LINT_ARGS)"
@@ -66,7 +58,7 @@ run-http: build ## Serve over HTTP on port 8000
 	$(WORKER) --http --host 127.0.0.1 --port 8000
 
 debug: build tools ## Run one query against the worker with debug logging on stderr
-	@printf "LOAD vgi;\nATTACH 'starter' (TYPE vgi, LOCATION '$(WORKER) --debug');\nSELECT starter.main.greet('debug');\n" \
+	@printf "LOAD vgi;\nATTACH 'mta' (TYPE vgi, LOCATION '$(WORKER) --debug');\nSELECT * FROM mta.main.feeds;\n" \
 	  | uvx --from haybarn-cli==$(HAYBARN_VERSION) haybarn -no-agent
 
 template-diff: ## Show upstream template changes since this project was created
@@ -74,3 +66,28 @@ template-diff: ## Show upstream template changes since this project was created
 
 clean: ## Remove build outputs and tool caches
 	rm -rf node_modules .tools dist
+
+.PHONY: test-stock test-live
+VGI_SKILL ?= $(HOME)/.agents/skills/vgi-worker
+
+test-stock: build ## Stock DuckDB and snapshot cleanup
+	bun run test/write_fixtures.ts
+	uv run --no-project python test/verify.py
+
+test-live: build ## Opt-in: smoke-test New York MTA endpoints
+	bun run test/live.ts
+
+.PHONY: test-hosted test-docker export-catalog test-artifact
+test-artifact: build ## Compile and verify outside this checkout
+	bun run test/write_fixtures.ts
+	uv run --no-project python test/verify.py --artifact
+
+test-hosted: build ## Orchard authentication and SQL across two worker processes
+	uv run --no-project --with duckdb==2.0.1 --with cryptography python test/hosted.py
+
+test-docker: ## Build and verify the image in Orchard hosted mode
+	docker build -t vgi-mta:orchard-test .
+	uv run --no-project --with duckdb==2.0.1 --with cryptography python test/hosted.py --docker
+
+export-catalog: build ## Verified Orchard metadata with a measured protocol version
+	uv run --no-project --prerelease=allow --with 'vgi-lint-check>=2,<3' --with haybarn==2.0.1rc3 python ci/export-catalog.py

@@ -1,0 +1,147 @@
+# Offline GTFS and GTFS-Realtime assertions for mta; stdio, launch, and HTTP.
+require vgi
+
+statement ok
+LOAD json;
+
+require-env MTA_WORKER
+
+require-env TRANSIT_FIXTURE
+
+statement ok
+ATTACH 'mta' (TYPE vgi, LOCATION '{MTA_WORKER}');
+
+query I
+SELECT count(*) > 0 FROM mta.main.feeds;
+----
+true
+
+query TTI
+SELECT stop_id, stop_name, stop_lat IS NULL FROM mta.main.stops('subway') WHERE stop_id = '001';
+----
+001	Grand Central, Main	false
+
+query II
+SELECT count(*), max(stop_sequence) FROM mta.main.stop_times('subway');
+----
+5005	5005
+
+query TT
+SELECT min(arrival_time), max(departure_time) FROM mta.main.stop_times('subway');
+----
+25:10:00	25:11:00
+
+query I
+SELECT count(*) FROM mta.main.stop_times('subway', trip_id := 'missing');
+----
+0
+
+query I
+SELECT count(*) FROM mta.main.calendar('subway', source := '{TRANSIT_FIXTURE}/data.zip');
+----
+0
+
+query TTI
+SELECT service_id, date, exception_type FROM mta.main.calendar_dates('subway', source := '{TRANSIT_FIXTURE}/data.zip') ORDER BY date;
+----
+WK	20261206	1
+WK	20261207	2
+
+query TT
+SELECT agency_id, agency_timezone FROM mta.main.agencies('subway', source := '{TRANSIT_FIXTURE}/data.zip');
+----
+A	America/New_York
+
+query TTI
+SELECT t.trip_id, r.route_short_name, t.direction_id FROM mta.main.trips('subway', source := '{TRANSIT_FIXTURE}/data.zip', route_id := 'R1') t JOIN mta.main.routes('subway', source := '{TRANSIT_FIXTURE}/data.zip') r USING (agency, dataset_id, route_id) ORDER BY t.trip_id;
+----
+0007	1	0
+0008	1	1
+
+query TIIIII
+SELECT stop_id, arrival_time, arrival_delay, departure_time, departure_delay, direction_id FROM mta.main.arrivals('subway_1234567') WHERE stop_id = '001';
+----
+001	1796580060	0	NULL	-30	0
+
+query TTTI
+SELECT trip_id, stop_id, stop_relationship, arrival_time FROM mta.main.arrivals('subway_1234567') WHERE stop_id = '002';
+----
+0007	002	SKIPPED	NULL
+
+query TTI
+SELECT trip_id, trip_relationship, stop_update_count FROM mta.main.trip_updates('subway_1234567', trip_id := '0008');
+----
+0008	CANCELED	0
+
+query II
+SELECT count(*), max(stop_sequence) FROM mta.main.arrivals('subway_1234567', source := '{TRANSIT_FIXTURE}/large.pb');
+----
+5005	5005
+
+query I
+SELECT count(*) FROM mta.main.arrivals('subway_1234567', source := '{TRANSIT_FIXTURE}/empty.pb');
+----
+0
+
+query I
+SELECT count(*) FROM mta.main.arrivals('subway_1234567', source := '{TRANSIT_FIXTURE}/data.pb', stop_id := 'unknown');
+----
+0
+
+query TIII
+SELECT vehicle_id, latitude IS NULL, longitude IS NULL, current_status IS NULL FROM mta.main.vehicles('subway_1234567', source := '{TRANSIT_FIXTURE}/data.pb') ORDER BY vehicle_id;
+----
+V1	false	false	true
+V2	true	true	true
+
+query TII
+SELECT header_text, json_array_length(informed_entities_json), json_array_length(active_periods_json) FROM mta.main.alerts('subway_alerts', source := '{TRANSIT_FIXTURE}/data.pb');
+----
+Track work	2	2
+
+statement error
+SELECT count(*) FROM mta.main.stops('unknown');
+----
+<REGEX>:.*
+
+statement error
+SELECT count(*) FROM mta.main.stops('subway_1234567');
+----
+<REGEX>:.*
+
+statement error
+SELECT count(*) FROM mta.main.stops('subway', source := NULL);
+----
+<REGEX>:.*
+
+statement error
+SELECT count(*) FROM mta.main.stops('subway', source := '{TRANSIT_FIXTURE}/bad');
+----
+HTTP 403
+
+statement error
+SELECT count(*) FROM mta.main.stops('subway', source := '{TRANSIT_FIXTURE}/html');
+----
+Expected a GTFS ZIP
+
+statement error
+SELECT count(*) FROM mta.main.stops('subway', source := 'ftp://example.com');
+----
+HTTP(S) URL or local file
+
+statement error
+SELECT count(*) FROM mta.main.vehicles('bus_vehicles');
+----
+Missing credentials
+
+statement ok
+CREATE SECRET bus_fixture (TYPE mta_bus, API_KEY 'fixture-key');
+
+query I
+SELECT count(*) FROM mta.main.vehicles('bus_vehicles');
+----
+2
+
+statement ok
+DROP SECRET bus_fixture;
+

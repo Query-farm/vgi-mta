@@ -4,9 +4,9 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { Arguments, VgiClient } from "@query-farm/vgi";
 import { subprocessConnect } from "@query-farm/vgi-rpc";
-import { getJson, parsePage, resolveToken } from "../src/fetch_items.ts";
-import { greetAll } from "../src/greet.ts";
-import { sequenceColumns } from "../src/sequence.ts";
+import { getJson, parsePage, resolveToken } from "../examples/starter/fetch_items.ts";
+import { greetAll } from "../examples/starter/greet.ts";
+import { sequenceColumns } from "../examples/starter/sequence.ts";
 
 const ROOT = join(import.meta.dir, "..");
 
@@ -21,14 +21,14 @@ test("sequence: columns for a window of rows", () => {
 });
 
 test("fetch_items: token comes from the secret, then the environment", () => {
-  const saved = process.env.STARTER_API_TOKEN;
-  process.env.STARTER_API_TOKEN = "from-env";
+  const saved = process.env.NYC_TRANSIT_API_TOKEN;
+  process.env.NYC_TRANSIT_API_TOKEN = "from-env";
   try {
-    expect(resolveToken({ my_secret: { type: "starter_api", token: "from-secret" } })).toBe("from-secret");
+    expect(resolveToken({ my_secret: { type: "nyc_transit_api", token: "from-secret" } })).toBe("from-secret");
     expect(resolveToken({})).toBe("from-env");
   } finally {
-    if (saved === undefined) delete process.env.STARTER_API_TOKEN;
-    else process.env.STARTER_API_TOKEN = saved;
+    if (saved === undefined) delete process.env.NYC_TRANSIT_API_TOKEN;
+    else process.env.NYC_TRANSIT_API_TOKEN = saved;
   }
 });
 
@@ -44,7 +44,9 @@ describe("against the worker and the mock API", () => {
 
   beforeAll(async () => {
     // A client that launches the worker as a subprocess, the way DuckDB does.
-    client = new VgiClient(subprocessConnect([process.execPath, "run", join(ROOT, "src", "worker.ts")]));
+    client = new VgiClient(
+      subprocessConnect([process.execPath, "run", join(ROOT, "examples", "starter", "worker.ts")]),
+    );
     // The mock API prints PORT:<n> once it is listening.
     mock = Bun.spawn([process.env.PYTHON ?? "python3", join(ROOT, "test", "mock_api", "server.py")], {
       stdout: "pipe",

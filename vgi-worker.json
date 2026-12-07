@@ -1,0 +1,102 @@
+{
+  "schema_version": 1,
+  "catalog": "mta",
+  "worker": [
+    "bin/vgi-mta-worker"
+  ],
+  "checks": [
+    {
+      "name": "mta: feed directory",
+      "sql": "SELECT count(*) FROM mta.main.feeds",
+      "rows": [
+        [
+          23
+        ]
+      ]
+    },
+    {
+      "name": "mta: stops",
+      "sql": "SELECT stop_id,stop_name,stop_lat FROM mta.main.stops('subway',source := 'test/fixtures/schedule.zip') WHERE stop_id='001'",
+      "rows": [
+        [
+          "001",
+          "Grand Central, Main",
+          40.75
+        ]
+      ]
+    },
+    {
+      "name": "mta: schedule batches",
+      "sql": "SELECT count(*),max(stop_sequence),min(arrival_time) FROM mta.main.stop_times('subway',source := 'test/fixtures/schedule.zip')",
+      "rows": [
+        [
+          5005,
+          5005,
+          "25:10:00"
+        ]
+      ]
+    },
+    {
+      "name": "mta: unknown and zero",
+      "sql": "SELECT arrival_time,arrival_delay,departure_time,departure_delay FROM mta.main.arrivals('subway_1234567',source := 'test/fixtures/realtime.pb',stop_id := '001')",
+      "rows": [
+        [
+          1796580060,
+          0,
+          null,
+          -30
+        ]
+      ]
+    },
+    {
+      "name": "mta: realtime batches",
+      "sql": "SELECT count(*),max(stop_sequence) FROM mta.main.arrivals('subway_1234567',source := 'test/fixtures/large.pb')",
+      "rows": [
+        [
+          5005,
+          5005
+        ]
+      ]
+    },
+    {
+      "name": "mta: cancellation",
+      "sql": "SELECT trip_id,trip_relationship,stop_update_count FROM mta.main.trip_updates('subway_1234567',source := 'test/fixtures/realtime.pb',trip_id := '0008')",
+      "rows": [
+        [
+          "0008",
+          "CANCELED",
+          0
+        ]
+      ]
+    },
+    {
+      "name": "mta: empty feed",
+      "sql": "SELECT count(*) FROM mta.main.arrivals('subway_1234567',source := 'test/fixtures/empty.pb')",
+      "rows": [
+        [
+          0
+        ]
+      ]
+    },
+    {
+      "name": "mta: missing position",
+      "sql": "SELECT vehicle_id,latitude,longitude FROM mta.main.vehicles('subway_1234567',source := 'test/fixtures/realtime.pb') WHERE vehicle_id='V2'",
+      "rows": [
+        [
+          "V2",
+          null,
+          null
+        ]
+      ]
+    },
+    {
+      "name": "mta: alerts",
+      "sql": "SELECT header_text FROM mta.main.alerts('subway_alerts',source := 'test/fixtures/realtime.pb')",
+      "rows": [
+        [
+          "Track work"
+        ]
+      ]
+    }
+  ]
+}
